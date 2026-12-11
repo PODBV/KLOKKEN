@@ -7,6 +7,7 @@ import { toonLogin, rondEmailLinkAf, mijnEmail, uitloggen } from "./login.js";
 import { BEDRIJFSNAAM } from "./config.js";
 import { datumVan, tijdTekst, urenTekst, berekenDagen, isoWeek, datumsTussen, esc, amsterdamTijd } from "./uren.js";
 import { PAUZE } from "./config.js";
+import "./kalender.js";
 
 const el = document.getElementById("app");
 document.getElementById("bedrijf").textContent = BEDRIJFSNAAM;
@@ -22,7 +23,7 @@ function leesDatum(t) {
   const d = new Date(iso + "T00:00:00Z");
   return !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
 }
-const datumVeld = (id, waarde) => `<input id="${id}" value="${nlDatum(waarde)}" placeholder="dd-mm-jjjj" inputmode="numeric" style="width:120px">`;
+const datumVeld = (id, waarde) => `<input id="${id}" value="${nlDatum(waarde)}" placeholder="dd-mm-jjjj" inputmode="numeric" autocomplete="off" data-kalender style="width:120px">`;
 const staat = { tab: "uren", werknemers: [], beheerders: new Set(), apparaten: [], regs: [], van: null, tot: null, persoon: "", koppel: null };
 /** Registraties in de gekozen periode, eventueel alleen van de gekozen persoon. */
 const regsGekozen = () => (staat.persoon ? staat.regs.filter((r) => r.email === staat.persoon) : staat.regs);
