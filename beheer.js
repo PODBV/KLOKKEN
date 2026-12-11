@@ -24,7 +24,7 @@ function leesDatum(t) {
   return !isNaN(d) && d.toISOString().slice(0, 10) === iso ? iso : null;
 }
 const datumVeld = (id, waarde) => `<input id="${id}" value="${nlDatum(waarde)}" placeholder="dd-mm-jjjj" inputmode="numeric" autocomplete="off" data-kalender style="width:120px">`;
-const staat = { tab: "uren", werknemers: [], beheerders: new Set(), apparaten: [], regs: [], van: null, tot: null, persoon: "", koppel: null };
+const staat = { tab: "uren", werknemers: [], beheerders: new Set(), apparaten: [], regs: [], van: null, tot: null, persoon: "", koppel: null, corr: null };
 /** Registraties in de gekozen periode, eventueel alleen van de gekozen persoon. */
 const regsGekozen = () => (staat.persoon ? staat.regs.filter((r) => r.email === staat.persoon) : staat.regs);
 
@@ -260,20 +260,22 @@ function downloadExcel(o, kols, datums, weken, maanden) {
 }
 
 function toonRegistraties(box) {
-  const opties = staat.werknemers.map((w) => `<option value="${esc(w.email)}" ${staat.persoon === w.email ? "selected" : ""}>${esc(w.naam)}</option>`).join("");
+  // Wat de beheerder in het formulier koos blijft staan na Toevoegen (en bij wisselen van periode).
   const nu = new Date();
+  const c = staat.corr || { wie: staat.persoon, datum: nlDatum(datumVan(nu)), tijd: tijdTekst(nu), actie: "Uit" };
+  const opties = staat.werknemers.map((w) => `<option value="${esc(w.email)}" ${c.wie === w.email ? "selected" : ""}>${esc(w.naam)}</option>`).join("");
   box.innerHTML = `
     <div class="kaart">
       <h2>Registratie toevoegen</h2>
       <p class="klein">Bijvoorbeeld als iemand vergeten is uit te klokken.</p>
       <form class="rij" id="corr">
         <label>Werknemer <select id="c-wie" required>${opties}</select></label>
-        <label>Datum ${datumVeld("c-datum", datumVan(nu))}</label>
-        <label>Tijd (24-uurs) <input id="c-tijd" required value="${tijdTekst(nu)}" placeholder="17:30" pattern="([01]?[0-9]|2[0-3])[:.][0-5][0-9]" inputmode="numeric" style="width:90px"></label>
-        <label>Actie <select id="c-actie"><option>In</option><option selected>Uit</option></select></label>
+        <label>Datum ${datumVeld("c-datum", "")}</label>
+        <label>Tijd (24-uurs) <input id="c-tijd" required value="${esc(c.tijd)}" placeholder="17:30" pattern="([01]?[0-9]|2[0-3])[:.][0-5][0-9]" inputmode="numeric" style="width:90px"></label>
+        <label>Actie <select id="c-actie"><option ${c.actie === "In" ? "selected" : ""}>In</option><option ${c.actie === "Uit" ? "selected" : ""}>Uit</option></select></label>
         <button class="knop knop-blauw knop-klein" type="submit">Toevoegen</button>
       </form>
-      <p class="melding" id="c-melding"></p>
+      <p class="melding" id="c-melding"${c.gelukt ? ' style="color:var(--in)"' : ""}>${c.gelukt ? esc(c.gelukt) : ""}</p>
     </div>
     <div class="kaart">
       <h2>Registraties</h2>
@@ -287,6 +289,13 @@ function toonRegistraties(box) {
         </tbody></table></div>
     </div>`;
   koppelPeriode();
+  box.querySelector("#c-datum").value = c.datum;
+  const bewaar = () => {
+    staat.corr = { wie: box.querySelector("#c-wie").value, datum: box.querySelector("#c-datum").value,
+      tijd: box.querySelector("#c-tijd").value, actie: box.querySelector("#c-actie").value };
+  };
+  box.querySelector("#corr").addEventListener("input", bewaar);
+  box.querySelector("#corr").addEventListener("change", bewaar);
   box.querySelector("#corr").onsubmit = async (ev) => {
     ev.preventDefault();
     const email = box.querySelector("#c-wie").value;
@@ -294,12 +303,16 @@ function toonRegistraties(box) {
     const datum = leesDatum(box.querySelector("#c-datum").value);
     if (!datum) { box.querySelector("#c-melding").textContent = "Vul de datum in als dd-mm-jjjj."; return; }
     const tijd = amsterdamTijd(datum, box.querySelector("#c-tijd").value.replace(".", ":"));
+    const actie = box.querySelector("#c-actie").value;
     try {
       await addDoc(collection(db, "registraties"), {
-        email, naam: w.naam, actie: box.querySelector("#c-actie").value,
+        email, naam: w.naam, actie,
         tijd: Timestamp.fromDate(tijd), datum: datumVan(tijd), bron: "beheer", door: mijnEmail(),
       });
+      bewaar();
+      staat.corr.gelukt = `✓ ${actie} van ${w.naam} op ${nlDatum(datumVan(tijd))} om ${tijdTekst(tijd)} toegevoegd.`;
       await laadRegistraties(); toon();
+      staat.corr.gelukt = "";
     } catch (e) { box.querySelector("#c-melding").textContent = e.message; }
   };
   box.querySelectorAll("[data-wis]").forEach((b) => b.onclick = async () => {
